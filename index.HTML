@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mood & Productivity Tracker — Techy Dark</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0b1020;
+      --panel:#0f1724;
+      --muted:#97a0b7;
+      --accent:#60a5fa;
+      --accent2:#f472b6;
+      --glass: rgba(255,255,255,0.03);
+    }
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+      background:linear-gradient(180deg,var(--bg),#060710);
+      color:#e6eef8;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding:20px;
+      box-sizing:border-box;
+    }
+
+    .container{
+      max-width:1100px;
+      margin:0 auto;
+      display:grid;
+      gap:20px;
+      grid-template-columns: 1fr 2fr;
+      align-items:start;
+    }
+
+    header{
+      grid-column:1/-1;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      margin-bottom:4px;
+    }
+    h1{margin:0;font-size:1.35rem;letter-spacing: -0.2px}
+    p.lead{margin:0;color:var(--muted);font-size:0.95rem}
+
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border:1px solid rgba(255,255,255,0.04);
+      padding:16px;
+      border-radius:14px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+    }
+
+    form .row{margin-bottom:12px}
+    label{display:block;font-size:0.85rem;color:var(--muted);margin-bottom:6px}
+    input[type="range"]{width:100%}
+    textarea{width:100%;min-height:88px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;resize:vertical}
+    .controls{display:flex;gap:8px}
+    button.btn{
+      padding:9px 12px;border-radius:10px;border:0;cursor:pointer;font-weight:600;
+      background:linear-gradient(90deg,var(--accent),#3b82f6);color:#fff;
+    }
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+
+    /* right column */
+    .chart-wrap{height:320px}
+    .entries{max-height:240px;overflow:auto;margin-top:12px;display:flex;flex-direction:column;gap:10px;padding-right:6px}
+    .entry{
+      background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));
+      border:1px solid rgba(255,255,255,0.03);
+      padding:10px;border-radius:10px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;
+    }
+    .meta{font-size:0.82rem;color:var(--muted)}
+    .badget{display:inline-block;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,0.03);font-weight:700;margin-left:8px}
+    .note{margin-top:6px;color:#d7e7ff;font-size:0.92rem}
+    .tiny{font-size:0.82rem;color:var(--muted)}
+
+    .top-actions{display:flex;gap:10px;align-items:center}
+    .toggle{
+      padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;background:var(--glass);display:inline-flex;align-items:center;gap:8px;font-weight:600
+    }
+
+    .message{
+      position:fixed;right:18px;bottom:18px;background:#0b1220;border:1px solid rgba(255,255,255,0.04);padding:10px 14px;border-radius:10px;color:#cfe7ff;box-shadow:0 10px 28px rgba(0,0,0,0.6)
+    }
+
+    /* responsive */
+    @media (max-width:900px){
+      .container{grid-template-columns:1fr; padding:12px}
+      .chart-wrap{height:260px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Mood & Productivity — Techy Dashboard</h1>
+      <p class="lead">Simple local tracker • Dark-first UI • Trend chart</p>
+    </div>
+
+    <div class="top-actions">
+      <div id="stats" class="tiny" aria-live="polite">Entries: 0 • Latest: —</div>
+      <button id="themeToggle" class="toggle" aria-pressed="true" title="Toggle dark mode">Dark</button>
+    </div>
+  </header>
+
+  <main class="container" role="main">
+    <!-- Left: form -->
+    <section class="card" aria-labelledby="addTitle">
+      <h2 id="addTitle" style="margin-top:0;margin-bottom:8px">Add Entry</h2>
+
+      <form id="entryForm" autocomplete="off" aria-describedby="formHelp">
+        <div class="row">
+          <label for="moodRange">Mood (1 — 10)</label>
+          <input id="moodRange" type="range" min="1" max="10" step="1" value="5" />
+          <div class="tiny">Value: <strong id="moodValue">5</strong></div>
+        </div>
+
+        <div class="row">
+          <label for="prodRange">Productivity (1 — 10)</label>
+          <input id="prodRange" type="range" min="1" max="10" step="1" value="5" />
+          <div class="tiny">Value: <strong id="prodValue">5</strong></div>
+        </div>
+
+        <div class="row">
+          <label for="notes">Notes (optional)</label>
+          <textarea id="notes" placeholder="Short context — what happened today?"></textarea>
+        </div>
+
+        <div class="controls">
+          <button class="btn" type="submit">Save Entry</button>
+          <button class="ghost" type="button" id="resetBtn">Reset</button>
+          <button class="ghost" type="button" id="clearAllBtn" title="Delete all entries">Clear All</button>
+        </div>
+
+        <p id="formHelp" class="tiny" style="margin-top:10px;color:var(--muted)">Entries are stored locally on this device (no backend).</p>
+      </form>
+    </section>
+
+    <!-- Right: chart + entries -->
+    <section class="card">
+      <h2 style="margin-top:0;margin-bottom:8px">Trends — Mood vs Productivity</h2>
+      <div class="chart-wrap">
+        <canvas id="trendChart" aria-label="Mood and productivity trends"></canvas>
+      </div>
+
+      <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center">
+        <div class="tiny">Recent Entries</div>
+        <div class="tiny" id="downloadCsvWrap">
+          <button id="exportCsv" class="ghost" title="Export CSV">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="entries" id="entriesList" tabindex="0" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <div id="msg" class="message" style="display:none"></div>
+
+  <script>
+  (function(){
+    // keys
+    const STORAGE_KEY = 'mood_entries_v1';
+    const THEME_KEY = 'mood_dark_mode_v1';
+
+    // elements
+    const moodRange = document.getElementById('moodRange');
+    const prodRange = document.getElementById('prodRange');
+    const moodValue = document.getElementById('moodValue');
+    const prodValue = document.getElementById('prodValue');
+    const notesEl = document.getElementById('notes');
+    const form = document.getElementById('entryForm');
+    const entriesList = document.getElementById('entriesList');
+    const stats = document.getElementById('stats');
+    const msg = document.getElementById('msg');
+    const themeToggle = document.getElementById('themeToggle');
+    const resetBtn = document.getElementById('resetBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const exportCsv = document.getElementById('exportCsv');
+
+    // load saved
+    let entries = [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      entries = raw ? JSON.parse(raw) : [];
+    } catch (e) { entries = []; console.warn('load parse err', e); }
+
+    // theme
+    let dark = true;
+    try {
+      const t = localStorage.getItem(THEME_KEY);
+      dark = t === null ? true : JSON.parse(t);
+    } catch (e) { dark = true; }
+    function applyTheme() {
+      if(dark){
+        document.documentElement.style.setProperty('--bg','#0b1020');
+        themeToggle.textContent = 'Dark';
+        themeToggle.setAttribute('aria-pressed','true');
+      } else {
+        document.documentElement.style.setProperty('--bg','#f6f8fb');
+        themeToggle.textContent = 'Light';
+        themeToggle.setAttribute('aria-pressed','false');
+        // tweak panel colors for light mode
+        document.documentElement.style.setProperty('--panel','#ffffff');
+      }
+      localStorage.setItem(THEME_KEY, JSON.stringify(dark));
+    }
+    applyTheme();
+    themeToggle.addEventListener('click', ()=>{
+      dark = !dark; applyTheme();
+      showMessage(dark ? 'Dark mode' : 'Light mode');
+    });
+
+    // Chart setup (Chart.js)
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    let trendChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'Mood', data: [], tension:0.3, borderWidth:2, borderColor: 'rgba(96,165,250,1)', backgroundColor:'rgba(96,165,250,0.08)', pointRadius:3 },
+        { label: 'Productivity', data: [], tension:0.3, borderWidth:2, borderColor:'rgba(244,114,182,1)', backgroundColor:'rgba(244,114,182,0.06)', pointRadius:3 }
+      ]},
+      options: {
+        maintainAspectRatio:false,
+        scales: {
+          y: { min:1, max:10, ticks:{stepSize:1}, grid:{color:'rgba(255,255,255,0.03)'} },
+          x: { grid: { color:'rgba(255,255,255,0.02)' } }
+        },
+        plugins: { legend:{labels:{color:'#cfe7ff'}}, tooltip:{mode:'index',intersect:false} },
+      }
+    });
+
+    // helpers
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      renderAll();
+    }
+    function showMessage(text, t=2200){
+      msg.textContent = text;
+      msg.style.display = 'block';
+      setTimeout(()=> msg.style.display='none', t);
+    }
+    function formatDateISO(d){ return d.toISOString(); }
+    function shortDate(d){ // mm-dd or yyyy-mm-dd if year differs
+      const dt = new Date(d);
+      const today = new Date();
+      if (dt.getFullYear() !== today.getFullYear()) return dt.toLocaleDateString();
+      return dt.toLocaleDateString(undefined, {month:'short',day:'numeric'});
+    }
+
+    // prepare chart data: group by day (YYYY-MM-DD) and average
+    function prepareChartData(list){
+      const map = {};
+      list.forEach(it=>{
+        const day = it.date.slice(0,10);
+        if(!map[day]) map[day] = {moods:[],prods:[]};
+        map[day].moods.push(it.mood);
+        map[day].prods.push(it.productivity);
+      });
+      const rows = Object.keys(map).sort().map(k=>{
+        const mm = map[k].moods.reduce((a,b)=>a+b,0)/map[k].moods.length;
+        const pp = map[k].prods.reduce((a,b)=>a+b,0)/map[k].prods.length;
+        return {day:k, mood: +mm.toFixed(2), productivity: +pp.toFixed(2) };
+      });
+      return rows;
+    }
+
+    function renderChart(){
+      const data = prepareChartData(entries.slice().reverse()); // chronological
+      trendChart.data.labels = data.map(r => r.day);
+      trendChart.data.datasets[0].data = data.map(r => r.mood);
+      trendChart.data.datasets[1].data = data.map(r => r.productivity);
+      trendChart.update();
+    }
+
+    function renderEntries(){
+      entriesList.innerHTML = '';
+      if(entries.length === 0){
+        entriesList.innerHTML = '<div class="tiny" style="color:var(--muted)">No entries yet. Add one!</div>';
+        return;
+      }
+      entries.forEach(e=>{
+        const div = document.createElement('div');
+        div.className = 'entry';
+        div.innerHTML = `
+          <div style="min-width:0">
+            <div class="meta">${new Date(e.date).toLocaleString()} 
+              <span class="badget">Mood: <strong>${e.mood}</strong></span>
+              <span class="badget">Prod: <strong>${e.productivity}</strong></span>
+            </div>
+            <div class="note">${e.notes ? escapeHtml(e.notes) : '<em style="color:var(--muted)">No notes</em>'}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button title="Delete" data-id="${e.id}" class="ghost" style="padding:6px 8px">Delete</button>
+          </div>
+        `;
+        entriesList.appendChild(div);
+      });
+
+      // attach delete handlers
+      entriesList.querySelectorAll('button[title="Delete"]').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const id = btn.getAttribute('data-id');
+          if(!confirm('Delete this entry?')) return;
+          entries = entries.filter(x=> String(x.id) !== String(id));
+          save();
+          showMessage('Entry deleted');
+        });
+      });
+    }
+
+    function renderStats(){
+      const latest = entries[0] ? new Date(entries[0].date).toLocaleString() : '—';
+      stats.textContent = `Entries: ${entries.length} • Latest: ${latest}`;
+    }
+
+    function renderAll(){
+      renderEntries();
+      renderChart();
+      renderStats();
+    }
+
+    // form interactions
+    moodRange.addEventListener('input', ()=>{ moodValue.textContent = moodRange.value; });
+    prodRange.addEventListener('input', ()=>{ prodValue.textContent = prodRange.value; });
+
+    form.addEventListener('submit', (ev)=>{
+      ev.preventDefault();
+      const newEntry = {
+        id: Date.now(),
+        date: formatDateISO(new Date()),
+        mood: Number(moodRange.value),
+        productivity: Number(prodRange.value),
+        notes: notesEl.value.trim()
+      };
+      entries.unshift(newEntry); // newest first
+      save();
+      showMessage('Entry saved');
+      notesEl.value = '';
+    });
+
+    resetBtn.addEventListener('click', ()=>{
+      moodRange.value = 5; prodRange.value = 5; notesEl.value = '';
+      moodValue.textContent = '5'; prodValue.textContent='5';
+    });
+
+    clearAllBtn.addEventListener('click', ()=>{
+      if(!confirm('Delete ALL entries? This cannot be undone.')) return;
+      entries = [];
+      save();
+      showMessage('All entries removed');
+    });
+
+    // export csv
+    exportCsv.addEventListener('click', ()=>{
+      if(entries.length === 0){ showMessage('No entries to export'); return; }
+      const header = ['id','date','mood','productivity','notes'];
+      const rows = entries.map(e=> [e.id, e.date, e.mood, e.productivity, '"' + (e.notes||'').replace(/"/g,'""') + '"'] );
+      const csv = [header.join(','), ...rows.map(r=>r.join(','))].join('\\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'mood_entries.csv'; document.body.appendChild(a);
+      a.click(); a.remove(); URL.revokeObjectURL(url);
+      showMessage('CSV downloaded');
+    });
+
+    // small helper to sanitize notes display
+    function escapeHtml(s){
+      if(!s) return '';
+      return s.replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
+    }
+
+    // initial render
+    renderAll();
+
+  })();
+  </script>
+</body>
+</html>
